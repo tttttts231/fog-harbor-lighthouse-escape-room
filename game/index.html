@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>雾港灯塔 · 守夜人的最后一班</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root{
+    --ink:#eaf4f2; --dim:#9fc3bd; --brass:#e8b34b; --brass2:#c98f2d;
+    --panel:rgba(10,32,38,.88); --panel2:rgba(16,48,56,.92);
+    --line:rgba(232,179,75,.45); --good:#7fe3b1; --bad:#ff9a8a;
+  }
+  html,body{ height:100%; }
+  body{
+    font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+    background:radial-gradient(1200px 700px at 50% -10%, #16404d 0%, #081c24 55%, #04121a 100%);
+    color:var(--ink); overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .wrap{ width:min(1440px, 98vw, calc((100vh - 158px) * 1.6)); display:flex; flex-direction:column; gap:8px; }
+  /* ---------- HUD ---------- */
+  .hud{
+    display:flex; align-items:center; gap:14px; padding:8px 16px;
+    background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    box-shadow:0 10px 30px rgba(0,0,0,.45);
+  }
+  .hud h1{ font-size:20px; letter-spacing:2px; color:var(--brass); white-space:nowrap; }
+  .hud h1 small{ display:block; font-size:10px; letter-spacing:3px; color:var(--dim); font-weight:400; }
+  .stat{ text-align:center; min-width:74px; }
+  .stat b{ display:block; font-size:17px; font-variant-numeric:tabular-nums; }
+  .stat span{ font-size:11px; color:var(--dim); letter-spacing:2px; }
+  .hud .spacer{ flex:1; }
+  .hbtn{
+    background:var(--panel2); color:var(--ink); border:1px solid var(--line);
+    border-radius:10px; padding:8px 14px; font-size:14px; cursor:pointer;
+  }
+  .hbtn:hover{ border-color:var(--brass); color:var(--brass); }
+  /* ---------- Scene ---------- */
+  .scene{
+    position:relative; width:100%; aspect-ratio:16/10; border-radius:16px; overflow:hidden;
+    border:1px solid var(--line); box-shadow:0 24px 60px rgba(0,0,0,.6), inset 0 0 120px rgba(0,0,0,.35);
+    background:#0b2a33;
+  }
+  .scene svg{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .hotspot{
+    position:absolute; background:transparent; border:2px solid transparent; border-radius:14px;
+    cursor:pointer; padding:0; z-index:5;
+  }
+  .hotspot:hover, .hotspot:focus-visible{ border-color:rgba(232,179,75,.85); background:rgba(232,179,75,.08); outline:none; }
+  .hotspot .tag{
+    position:absolute; left:50%; bottom:-6px; transform:translate(-50%,100%);
+    background:rgba(6,24,30,.92); color:var(--brass); border:1px solid var(--line);
+    font-size:12px; letter-spacing:1px; padding:3px 10px; border-radius:999px;
+    opacity:0; pointer-events:none; white-space:nowrap; transition:opacity .15s; z-index:6;
+  }
+  .hotspot:hover .tag, .hotspot:focus-visible .tag{ opacity:1; }
+  .hotspot.done{ cursor:default; }
+  .hotspot.done:hover{ border-color:transparent; background:transparent; }
+  /* ---------- Bottom bar ---------- */
+  .bottom{ display:flex; gap:8px; align-items:stretch; }
+  .objective{
+    flex:1.2; background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    padding:9px 16px; font-size:15px; line-height:1.45;
+  }
+  .objective b{ color:var(--brass); letter-spacing:1px; }
+  .inventory{
+    flex:2; display:flex; align-items:center; gap:10px; padding:8px 16px;
+    background:var(--panel); border:1px solid var(--line); border-radius:14px; min-height:58px;
+  }
+  .inventory .cap{ font-size:12px; color:var(--dim); letter-spacing:2px; writing-mode:vertical-rl; }
+  .slot{
+    width:52px; height:52px; border:1px dashed rgba(159,195,189,.4); border-radius:12px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
+    background:rgba(255,255,255,.03); color:var(--dim); font-size:10px;
+  }
+  .slot.full{ border-style:solid; border-color:var(--brass); color:var(--ink); background:rgba(232,179,75,.10); }
+  .slot .ico{ font-size:22px; line-height:1; }
+  .toast{
+    position:absolute; left:50%; bottom:18px; transform:translate(-50%,16px); z-index:20;
+    background:rgba(6,24,30,.94); border:1px solid var(--brass); color:var(--ink);
+    padding:10px 22px; border-radius:999px; font-size:15px; opacity:0; pointer-events:none;
+    transition:all .25s; max-width:88%; text-align:center; box-shadow:0 12px 32px rgba(0,0,0,.5);
+  }
+  .toast.show{ opacity:1; transform:translate(-50%,0); }
+  /* ---------- Modal ---------- */
+  .overlay{
+    position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center;
+    background:rgba(3,14,19,.72); backdrop-filter:blur(3px);
+  }
+  .overlay.open{ display:flex; }
+  .card{
+    width:min(560px,92vw); max-height:92vh; overflow:auto; border-radius:20px; padding:28px 32px;
+    background:linear-gradient(160deg,#123a45,#0a2831 70%); border:1px solid var(--brass);
+    box-shadow:0 30px 80px rgba(0,0,0,.7); text-align:center; position:relative;
+  }
+  .card h2{ color:var(--brass); letter-spacing:3px; font-size:23px; margin-bottom:10px; }
+  .card p{ color:#d7e9e5; line-height:1.75; font-size:15px; margin:8px 0; }
+  .card .fine{ color:var(--dim); font-size:13px; }
+  .closeX{
+    position:absolute; top:12px; right:14px; width:34px; height:34px; border-radius:50%;
+    background:transparent; border:1px solid var(--line); color:var(--ink); font-size:16px; cursor:pointer;
+  }
+  .closeX:hover{ color:var(--brass); border-color:var(--brass); }
+  .bigbtn{
+    margin-top:16px; background:linear-gradient(180deg,#f3c35e,#c98f2d); color:#2a1c04; border:none;
+    font-size:16px; font-weight:700; letter-spacing:2px; padding:12px 34px; border-radius:999px; cursor:pointer;
+    box-shadow:0 8px 22px rgba(201,143,45,.4);
+  }
+  .bigbtn:hover{ filter:brightness(1.08); }
+  .bigbtn:disabled{ filter:grayscale(.7) brightness(.75); cursor:not-allowed; }
+  .ghostbtn{
+    margin-top:16px; margin-left:10px; background:transparent; color:var(--ink);
+    border:1px solid var(--line); font-size:15px; padding:11px 26px; border-radius:999px; cursor:pointer;
+  }
+  .ghostbtn:hover{ color:var(--brass); border-color:var(--brass); }
+  .ghostbtn:disabled{ opacity:.45; cursor:not-allowed; }
+  /* flags clue */
+  .flags{ display:flex; justify-content:center; gap:26px; margin:18px 0 6px; }
+  .flag{ width:104px; }
+  .flag .cloth{
+    height:78px; border-radius:6px; position:relative; box-shadow:0 8px 18px rgba(0,0,0,.45);
+    display:flex; flex-wrap:wrap; align-content:center; justify-content:center; gap:7px; padding:10px;
+  }
+  .flag .dot{ width:15px; height:15px; border-radius:50%; background:#fff8ea; box-shadow:inset 0 -2px 3px rgba(0,0,0,.25); }
+  .flag .pole{ width:5px; height:34px; background:#7a5a34; margin:0 auto; border-radius:2px; }
+  .flag figcaption{ margin-top:6px; color:var(--dim); font-size:13px; letter-spacing:1px; }
+  /* keypad */
+  .dials{ display:flex; justify-content:center; gap:22px; margin:20px 0 4px; }
+  .dial{ display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .dial .win{
+    width:76px; height:92px; border-radius:14px; font-size:52px; font-weight:800; line-height:92px;
+    background:radial-gradient(circle at 50% 35%,#1d4b58,#0a2831); color:var(--brass);
+    border:2px solid var(--brass2); box-shadow:inset 0 6px 16px rgba(0,0,0,.6);
+    font-variant-numeric:tabular-nums;
+  }
+  .dial button{
+    width:52px; height:34px; border-radius:9px; cursor:pointer; font-size:16px;
+    background:var(--panel2); color:var(--ink); border:1px solid var(--line);
+  }
+  .dial button:hover{ color:var(--brass); border-color:var(--brass); }
+  .dial small{ color:var(--dim); letter-spacing:2px; }
+  /* door rings */
+  .rings{ display:flex; justify-content:center; gap:22px; margin:18px 0 4px; }
+  .ring{
+    width:92px; height:92px; border-radius:50%; cursor:pointer; font-size:40px; color:var(--brass);
+    background:radial-gradient(circle at 50% 38%,#21505e,#0a2831 72%);
+    border:3px solid var(--brass2); box-shadow:0 10px 24px rgba(0,0,0,.5), inset 0 0 0 6px rgba(232,179,75,.12);
+  }
+  .ring:hover{ border-color:var(--brass); }
+  .ring:disabled{ opacity:.45; cursor:not-allowed; }
+  .target{ font-size:26px; letter-spacing:14px; color:var(--ink); }
+  .target b{ color:var(--brass); }
+  .shake{ animation:shake .4s; }
+  @keyframes shake{ 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)} 75%{transform:translateX(8px)} }
+  .stars{ font-size:44px; letter-spacing:10px; color:var(--brass); margin:10px 0; text-shadow:0 4px 18px rgba(232,179,75,.5); }
+  .stars .off{ color:#3d5a61; text-shadow:none; }
+  .winstats{ display:flex; justify-content:center; gap:34px; margin:14px 0 4px; }
+  .winstats div b{ display:block; font-size:22px; color:var(--brass); }
+  .winstats div span{ font-size:12px; color:var(--dim); letter-spacing:2px; }
+  /* svg anims */
+  .sway{ transform-origin:640px 0; animation:sway 4.6s ease-in-out infinite; }
+  @keyframes sway{ 0%,100%{transform:rotate(2.4deg)} 50%{transform:rotate(-2.4deg)} }
+  .rain{ animation:rainfall .55s linear infinite; }
+  @keyframes rainfall{ from{transform:translate(0,-26px)} to{transform:translate(-14px,26px)} }
+  .waveMove{ animation:waveMove 3.4s ease-in-out infinite alternate; }
+  @keyframes waveMove{ from{transform:translateX(-9px)} to{transform:translateX(9px)} }
+  .flicker{ animation:flicker 2.8s ease-in-out infinite; }
+  @keyframes flicker{ 0%,100%{opacity:.85} 45%{opacity:1} 70%{opacity:.72} }
+  .steam{ animation:steam 2.6s ease-in-out infinite; opacity:0; }
+  @keyframes steam{ 0%{transform:translateY(0);opacity:0} 35%{opacity:.75} 100%{transform:translateY(-26px);opacity:0} }
+  .beam{ transform-origin:166px 168px; animation:beam 7s ease-in-out infinite alternate; }
+  @keyframes beam{ from{transform:rotate(-13deg)} to{transform:rotate(13deg)} }
+  .twinkle{ animation:twinkle 2.2s ease-in-out infinite; }
+  @keyframes twinkle{ 0%,100%{opacity:.25} 50%{opacity:1} }
+  .breathe{ transform-origin:430px 712px; animation:breathe 3.2s ease-in-out infinite; }
+  @keyframes breathe{ 0%,100%{transform:scale(1)} 50%{transform:scale(1.025)} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hud">
+    <h1>雾港灯塔<small>THE FOG HARBOR LIGHTHOUSE</small></h1>
+    <div class="stat"><b id="timer">00:00</b><span>守夜用时</span></div>
+    <div class="stat"><b id="explores">0</b><span>探索次数</span></div>
+    <div class="stat"><b id="glass">◇◇◇</b><span>海玻璃</span></div>
+    <div class="spacer"></div>
+    <button class="hbtn" id="hintBtn" type="button">💡 提示 (H)</button>
+    <button class="hbtn" id="soundBtn" type="button">🔇 音效</button>
+  </header>
+
+  <main class="scene" id="scene" aria-label="灯塔守夜人小屋场景">
+    <svg viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#17505c"/><stop offset=".62" stop-color="#0f3a45"/><stop offset="1" stop-color="#0a2c35"/>
+        </linearGradient>
+        <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#5d4126"/><stop offset="1" stop-color="#3a2716"/>
+        </linearGradient>
+        <radialGradient id="sky" cx=".5" cy=".32" r=".85">
+          <stop offset="0" stop-color="#274b6b"/><stop offset=".55" stop-color="#142f4a"/><stop offset="1" stop-color="#0a1e33"/>
+        </radialGradient>
+        <radialGradient id="lampGlow" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#ffd98a" stop-opacity=".85"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="brassG" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#f0c25e"/><stop offset="1" stop-color="#b57f24"/>
+        </linearGradient>
+        <linearGradient id="ironG" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#4d6a72"/><stop offset="1" stop-color="#2c454d"/>
+        </linearGradient>
+        <clipPath id="portClip"><circle cx="166" cy="168" r="88"/></clipPath>
+      </defs>
+
+      <!-- wall & floor -->
+      <rect width="1280" height="640" fill="url(#wall)"/>
+      <g stroke="rgba(0,0,0,.22)" stroke-width="3">
+        <path d="M0 106H1280M0 212H1280M0 318H1280M0 424H1280M0 530H1280"/>
+      </g>
+      <g fill="rgba(255,255,255,.05)">
+        <rect y="0" width="1280" height="12"/><rect y="318" width="1280" height="7"/>
+      </g>
+      <rect y="640" width="1280" height="160" fill="url(#floor)"/>
+      <g stroke="rgba(0,0,0,.35)" stroke-width="3">
+        <path d="M120 640 40 800M360 640 320 800M600 640 600 800M840 640 880 800M1080 640 1160 800"/>
+        <path d="M0 694H1280M0 748H1280"/>
+      </g>
+      <rect y="628" width="1280" height="14" fill="#08222a"/>
+
+      <!-- signal bunting -->
+      <path d="M30 26 Q 340 92 660 30 T 1260 44" fill="none" stroke="#caa25e" stroke-width="3"/>
+      <g>
+        <path d="M150 44 l34 6 -14 34z" fill="#c94f42"/><path d="M290 58 l34 2 -16 34z" fill="#e8b34b"/>
+        <path d="M430 56 l34 -3 -13 35z" fill="#3f7f9e"/><path d="M570 44 l34 -4 -12 35z" fill="#e6ddc8"/>
+        <path d="M710 36 l34 -2 -14 34z" fill="#c94f42"/><path d="M855 34 l34 1 -15 34z" fill="#4d9e7a"/>
+        <path d="M1000 38 l34 3 -14 34z" fill="#e8b34b"/><path d="M1140 44 l34 5 -13 33z" fill="#3f7f9e"/>
+      </g>
+
+      <!-- porthole: storm sea -->
+      <circle cx="166" cy="168" r="104" fill="#6d4c26"/>
+      <circle cx="166" cy="168" r="96" fill="url(#brassG)"/>
+      <g clip-path="url(#portClip)">
+        <rect x="70" y="72" width="192" height="192" fill="url(#sky)"/>
+        <circle cx="222" cy="112" r="21" fill="#f4ead0"/>
+        <circle cx="213" cy="106" r="18" fill="#1b3a56" opacity=".55"/>
+        <g fill="#fff">
+          <circle class="twinkle" cx="104" cy="98" r="2.4"/><circle class="twinkle" cx="140" cy="128" r="1.8"/>
+          <circle class="twinkle" cx="196" cy="86" r="2"/><circle class="twinkle" cx="96" cy="150" r="1.6"/>
+        </g>
+        <polygon class="beam" points="166,168 262,128 262,208" fill="#ffe9ad" opacity=".20"/>
+        <g class="waveMove">
+          <path d="M52 212 q26 -20 52 0 t52 0 t52 0 t52 0 t52 0 V272 H52z" fill="#17506e"/>
+          <path d="M52 232 q26 -18 52 0 t52 0 t52 0 t52 0 t52 0 V272 H52z" fill="#0f3c57"/>
+          <path d="M66 210 q14 -10 28 0 M170 210 q14 -10 28 0 M222 230 q14 -10 28 0" stroke="#bfe3ea" stroke-width="4" fill="none" stroke-linecap="round"/>
+        </g>
+        <g class="rain" stroke="#cfe8ef" stroke-width="2.4" stroke-linecap="round" opacity=".75">
+          <path d="M96 84 l-9 22M132 70 l-9 22M176 92 l-9 22M224 76 l-9 22M248 116 l-9 22M112 140 l-9 22M206 148 l-9 22"/>
+        </g>
+        <!-- tiny ship -->
+        <g transform="translate(118 196) rotate(-6)">
+          <path d="M-24 8 h48 l-8 12 h-32z" fill="#2b1c10"/><rect x="-2" y="-26" width="4" height="34" fill="#2b1c10"/>
+          <path d="M2 -26 l20 26 h-20z" fill="#e6ddc8"/><path d="M-2 -20 l-16 20 h16z" fill="#c94f42"/>
+        </g>
+      </g>
+      <g fill="#7c5a20">
+        <circle cx="166" cy="76" r="6"/><circle cx="166" cy="260" r="6"/><circle cx="74" cy="168" r="6"/><circle cx="258" cy="168" r="6"/>
+        <circle cx="101" cy="103" r="6"/><circle cx="231" cy="103" r="6"/><circle cx="101" cy="233" r="6"/><circle cx="231" cy="233" r="6"/>
+      </g>
+      <rect x="96" y="272" width="140" height="12" rx="5" fill="#6d4c26"/>
+      <path d="M226 258 l7 14 h-14z" fill="#8fe3c8" opacity=".9"/>
+
+      <!-- signal flag board (clue in plain sight) -->
+      <g>
+        <rect x="298" y="66" width="216" height="196" rx="10" fill="#e9dfc6"/>
+        <rect x="298" y="66" width="216" height="196" rx="10" fill="none" stroke="#6d4c26" stroke-width="9"/>
+        <text x="406" y="100" text-anchor="middle" font-size="19" letter-spacing="5" fill="#5a4322" font-weight="700">信号旗板</text>
+        <g>
+          <rect x="318" y="118" width="50" height="66" rx="4" fill="#c94f42"/>
+          <g fill="#fff8ea"><circle cx="333" cy="134" r="6"/><circle cx="353" cy="134" r="6"/><circle cx="343" cy="151" r="6"/><circle cx="333" cy="168" r="6"/><circle cx="353" cy="168" r="6"/></g>
+          <rect x="381" y="118" width="50" height="66" rx="4" fill="#2e6b8f"/>
+          <g fill="#fff8ea"><circle cx="396" cy="134" r="6"/><circle cx="416" cy="168" r="6"/></g>
+          <rect x="444" y="118" width="50" height="66" rx="4" fill="#3f8f66"/>
+          <g fill="#fff8ea"><circle cx="456" cy="131" r="5.4"/><circle cx="469" cy="131" r="5.4"/><circle cx="482" cy="131" r="5.4"/><circle cx="456" cy="149" r="5.4"/><circle cx="482" cy="149" r="5.4"/><circle cx="456" cy="167" r="5.4"/><circle cx="469" cy="167" r="5.4"/><circle cx="482" cy="167" r="5.4"/></g>
+        </g>
+        <text x="406" y="226" text-anchor="middle" font-size="16" fill="#7a6238">红 · 蓝 · 绿 —— 数一数圆点</text>
+        <text x="406" y="250" text-anchor="middle" font-size="13" fill="#9a8256">守夜人守则：旗语即钥匙</text>
+      </g>
+
+      <!-- shelf with books, bottles, gull -->
+      <g>
+        <rect x="552" y="252" width="208" height="14" rx="4" fill="#6d4c26"/>
+        <rect x="566" y="266" width="12" height="34" fill="#543a1d"/><rect x="734" y="266" width="12" height="34" fill="#543a1d"/>
+        <g>
+          <rect x="566" y="176" width="26" height="76" rx="3" fill="#c94f42"/>
+          <rect x="594" y="166" width="24" height="86" rx="3" fill="#2e6b8f"/>
+          <rect x="620" y="182" width="22" height="70" rx="3" fill="#e8b34b"/>
+          <rect x="644" y="172" width="25" height="80" rx="3" fill="#3f8f66"/>
+          <g stroke="rgba(255,255,255,.55)" stroke-width="3"><path d="M570 192h18M598 182h16M624 198h14M648 188h17"/></g>
+        </g>
+        <g>
+          <path d="M692 252 v-44 q0-10 8-14 v-14 h12 v14 q8 4 8 14 v44z" fill="#7fc7b8" opacity=".85"/>
+          <path d="M726 252 v-34 q0-8 7-12 v-10 h10 v10 q7 4 7 12 v34z" fill="#e8b34b" opacity=".8"/>
+        </g>
+        <!-- sleeping gull -->
+        <g transform="translate(712 150)">
+          <ellipse cx="0" cy="0" rx="34" ry="19" fill="#eef3f2"/>
+          <path d="M-30 2 q30 -18 58 -2 q-28 12 -58 2z" fill="#b9cdd2"/>
+          <circle cx="30" cy="-12" r="13" fill="#f7fafa"/>
+          <path d="M41 -10 l20 4 -19 6z" fill="#e8933a"/>
+          <path d="M24 -14 q5 4 10 0" stroke="#33565e" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+          <path d="M-6 18 v10 M10 18 v10" stroke="#e8933a" stroke-width="3.4" stroke-linecap="round"/>
+        </g>
+        <path d="M580 158 l6 12 h-12z" fill="#8fe3c8" opacity=".9"/>
+      </g>
+
+      <!-- hanging lantern -->
+      <g class="sway">
+        <path d="M640 0 V86" stroke="#caa25e" stroke-width="4"/>
+        <circle class="flicker" cx="640" cy="128" r="86" fill="url(#lampGlow)"/>
+        <path d="M614 92 h52 l8 16 h-68z" fill="#31494f"/>
+        <rect x="616" y="108" width="48" height="52" rx="9" fill="#ffd98a" opacity=".92"/>
+        <path d="M628 108 v52 M640 108 v52 M652 108 v52" stroke="#8a6420" stroke-width="3"/>
+        <rect x="612" y="160" width="56" height="10" rx="4" fill="#31494f"/>
+      </g>
+
+      <!-- desk with drawer + lamp + radio -->
+      <g>
+        <circle class="flicker" cx="352" cy="392" r="105" fill="url(#lampGlow)"/>
+        <rect x="262" y="448" width="272" height="20" rx="6" fill="#7a5a34"/>
+        <rect x="276" y="468" width="244" height="168" rx="8" fill="#5d4126"/>
+        <rect x="292" y="484" width="212" height="62" rx="7" fill="#6d4c26" stroke="#3a2716" stroke-width="4"/>
+        <rect x="292" y="558" width="212" height="62" rx="7" fill="#634627" stroke="#3a2716" stroke-width="4"/>
+        <circle cx="398" cy="515" r="11" fill="url(#brassG)"/>
+        <rect x="392" y="522" width="12" height="18" rx="5" fill="url(#brassG)"/>
+        <circle cx="398" cy="589" r="9" fill="#caa25e"/>
+        <!-- lamp -->
+        <path d="M330 448 l20 -58" stroke="#31494f" stroke-width="8" stroke-linecap="round"/>
+        <path d="M322 392 l58 -16 10 34 -58 14z" fill="#2e7d6b"/>
+        <circle cx="362" cy="404" r="11" fill="#ffe9ad"/>
+        <ellipse cx="330" cy="450" rx="30" ry="8" fill="#31494f"/>
+        <!-- radio -->
+        <rect x="424" y="392" width="96" height="56" rx="9" fill="#8a5a30"/>
+        <circle cx="448" cy="420" r="17" fill="#5d3c1e"/><circle cx="448" cy="420" r="9" fill="#caa25e"/>
+        <g stroke="#5d3c1e" stroke-width="4"><path d="M478 404h32M478 418h32M478 432h32"/></g>
+        <path d="M512 392 L556 330" stroke="#9fc3bd" stroke-width="3.4" stroke-linecap="round"/>
+        <circle cx="556" cy="330" r="4.4" fill="#e8b34b"/>
+        <!-- logbook + mug -->
+        <rect x="382" y="430" width="34" height="18" rx="3" fill="#e9dfc6" transform="rotate(-5 399 439)"/>
+        <path d="M292 428 h24 v20 h-24z" fill="#c94f42"/><path d="M316 432 q14 5 0 13" fill="none" stroke="#c94f42" stroke-width="4"/>
+      </g>
+
+      <!-- safe -->
+      <g>
+        <rect x="584" y="442" width="176" height="222" rx="16" fill="url(#ironG)" stroke="#1d3239" stroke-width="6"/>
+        <rect x="604" y="462" width="136" height="182" rx="12" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="4"/>
+        <circle cx="672" cy="528" r="40" fill="#223f47" stroke="url(#brassG)" stroke-width="7"/>
+        <g stroke="#e8b34b" stroke-width="6" stroke-linecap="round">
+          <path d="M672 528 V498 M672 528 L698 543 M672 528 L646 543"/>
+        </g>
+        <circle cx="672" cy="528" r="9" fill="url(#brassG)"/>
+        <g fill="#16292f"><circle cx="620" cy="482" r="6"/><circle cx="724" cy="482" r="6"/><circle cx="620" cy="624" r="6"/><circle cx="724" cy="624" r="6"/></g>
+        <rect x="634" y="598" width="76" height="26" rx="7" fill="#16292f"/>
+        <text x="672" y="617" text-anchor="middle" font-size="16" letter-spacing="4" fill="#e8b34b">● ● ●</text>
+        <path d="M606 664 h26 l6 18 h-38z M712 664 h26 l6 18 h-38z" fill="#1d3239"/>
+      </g>
+
+      <!-- stove with kettle -->
+      <g>
+        <rect x="846" y="300" width="34" height="150" fill="#31494f"/>
+        <rect x="838" y="288" width="50" height="18" rx="5" fill="#223f47"/>
+        <rect x="792" y="448" width="168" height="196" rx="18" fill="#37474d" stroke="#1d3239" stroke-width="6"/>
+        <rect x="818" y="486" width="116" height="104" rx="14" fill="#1a2c32"/>
+        <g class="flicker">
+          <path d="M846 576 q6 -44 22 -58 q4 26 14 34 q8 -20 20 -28 q14 24 4 52z" fill="#f08a3c"/>
+          <path d="M862 576 q4 -28 14 -38 q8 18 18 24 q6 8 2 14z" fill="#ffd98a"/>
+        </g>
+        <g stroke="#0f1f25" stroke-width="6"><path d="M830 520h92M830 548h92"/></g>
+        <circle cx="876" cy="466" r="8" fill="url(#brassG)"/>
+        <!-- kettle -->
+        <g>
+          <path class="steam" d="M902 392 q-8 -16 2 -28" stroke="#dfeeF2" stroke-width="5" fill="none" stroke-linecap="round"/>
+          <path d="M842 448 q4 -40 34 -40 q30 0 34 40z" fill="#9fc3bd"/>
+          <path d="M906 424 l30 -16 -4 26z" fill="#7fa8a1"/>
+          <path d="M850 416 q26 -26 52 0" fill="none" stroke="#5d7f79" stroke-width="6"/>
+          <circle cx="876" cy="404" r="7" fill="#31494f"/>
+        </g>
+        <path d="M806 644 h24 l5 20 h-34z M922 644 h24 l5 20 h-34z" fill="#1d3239"/>
+        <path d="M812 470 l6 12 h-12z" fill="#8fe3c8" opacity=".9"/>
+      </g>
+
+      <!-- storm door -->
+      <g>
+        <rect x="988" y="96" width="240" height="580" rx="18" fill="#543a1d"/>
+        <rect x="1004" y="112" width="208" height="548" rx="14" fill="#2c5a63" stroke="#173a41" stroke-width="6"/>
+        <g stroke="rgba(0,0,0,.28)" stroke-width="4"><path d="M1056 112v548M1108 112v548M1160 112v548"/></g>
+        <rect x="1024" y="132" width="168" height="150" rx="12" fill="#0f3540" stroke="#caa25e" stroke-width="5"/>
+        <g clip-path="url(#portClip)" opacity="0"></g>
+        <circle cx="1108" cy="196" r="34" fill="url(#sky)"/>
+        <path d="M1074 214 q12 -12 24 0 t24 0 t24 0 v22 h-72z" fill="#17506e"/>
+        <circle cx="1128" cy="180" r="10" fill="#f4ead0"/>
+        <text x="1108" y="268" text-anchor="middle" font-size="25" letter-spacing="12" fill="#e8b34b">⚓☾≋</text>
+        <!-- tide mechanism plate -->
+        <rect x="1028" y="316" width="160" height="196" rx="16" fill="#223f47" stroke="#caa25e" stroke-width="4"/>
+        <circle cx="1068" cy="372" r="27" fill="none" stroke="#5d7f79" stroke-width="7" stroke-dasharray="9 7"/>
+        <circle cx="1148" cy="372" r="27" fill="none" stroke="#5d7f79" stroke-width="7" stroke-dasharray="9 7"/>
+        <text x="1108" y="452" text-anchor="middle" font-size="17" letter-spacing="3" fill="#9fc3bd">潮汐机关</text>
+        <g font-size="30" fill="#e8b34b" text-anchor="middle">
+          <text x="1062" y="494">?</text><text x="1108" y="494">?</text><text x="1154" y="494">?</text>
+        </g>
+        <!-- wheel handle -->
+        <circle cx="1108" cy="584" r="42" fill="none" stroke="url(#brassG)" stroke-width="10"/>
+        <g stroke="#c98f2d" stroke-width="8" stroke-linecap="round">
+          <path d="M1108 584 V548 M1108 584 L1139 602 M1108 584 L1077 602"/>
+        </g>
+        <circle cx="1108" cy="584" r="11" fill="url(#brassG)"/>
+        <g fill="#caa25e"><circle cx="1022" cy="130" r="6"/><circle cx="1194" cy="130" r="6"/><circle cx="1022" cy="642" r="6"/><circle cx="1194" cy="642" r="6"/></g>
+      </g>
+
+      <!-- boots & loose plank -->
+      <g>
+        <ellipse cx="196" cy="726" rx="150" ry="30" fill="#7a3b34"/>
+        <ellipse cx="196" cy="722" rx="128" ry="24" fill="#93463c"/>
+        <ellipse cx="196" cy="722" rx="92" ry="16" fill="none" stroke="#e8b34b" stroke-width="3" stroke-dasharray="8 7"/>
+        <g>
+          <path d="M96 726 v-78 h40 v52 q34 6 34 26z" fill="#c9a227"/>
+          <path d="M96 648 h40 v16 h-40z" fill="#a8841d"/>
+          <path d="M152 726 v-70 h38 v44 q32 6 32 26z" fill="#b8931f"/>
+          <path d="M152 656 h38 v15 h-38z" fill="#96751a"/>
+        </g>
+        <g transform="rotate(-7 300 700)">
+          <rect x="238" y="686" width="128" height="26" rx="5" fill="#7a5a34"/>
+          <path d="M250 699h104" stroke="#543a1d" stroke-width="3"/>
+          <circle cx="256" cy="699" r="4" fill="#31494f"/><circle cx="348" cy="699" r="4" fill="#31494f"/>
+        </g>
+        <path d="M282 668 q14 -12 26 0" stroke="#e8b34b" stroke-width="5" fill="none" stroke-linecap="round"/>
+      </g>
+
+      <!-- sleeping cat on rug -->
+      <g class="breathe" transform="translate(430 712)">
+        <ellipse cx="0" cy="8" rx="72" ry="17" fill="#6d3a30"/>
+        <ellipse cx="-4" cy="-2" rx="52" ry="24" fill="#4a4a55"/>
+        <path d="M-48 -8 q-26 16 -6 26" stroke="#4a4a55" stroke-width="13" fill="none" stroke-linecap="round"/>
+        <circle cx="44" cy="-12" r="21" fill="#55555f"/>
+        <path d="M30 -28 l-4 -15 15 8z M52 -29 l4 -15 11 12z" fill="#55555f"/>
+        <path d="M36 -12 q5 4 10 0 M54 -12 q5 4 9 0" stroke="#22222a" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        <text x="74" y="-34" font-size="21" fill="#9fc3bd">z</text>
+        <text x="90" y="-52" font-size="27" fill="#9fc3bd" opacity=".75">z</text>
+      </g>
+
+      <!-- coat hooks & oilskin -->
+      <g>
+        <path d="M770 150 h120" stroke="#6d4c26" stroke-width="9" stroke-linecap="round"/>
+        <path d="M800 150 q-6 74 8 128 l44 0 q12 -56 4 -128z" fill="#c9a227"/>
+        <path d="M828 150 v128" stroke="#a8841d" stroke-width="5"/>
+        <circle cx="828" cy="196" r="5" fill="#31494f"/><circle cx="828" cy="230" r="5" fill="#31494f"/>
+        <path d="M884 152 q22 30 10 66 l-30 -6 q-4 -36 20 -60z" fill="#c94f42"/>
+      </g>
+    </svg>
+    <button class="hotspot" type="button" data-action="porthole" style="left:4.5%;top:6%;width:16.5%;height:30%" aria-label="舷窗"><span class="tag">舷窗 · 暴风雨</span></button>
+    <button class="hotspot" type="button" data-action="chart" style="left:22.5%;top:7%;width:18%;height:27%" aria-label="信号旗板"><span class="tag">信号旗板</span></button>
+    <button class="hotspot" type="button" data-action="shelf" style="left:42.5%;top:14%;width:17.5%;height:21%" aria-label="书架"><span class="tag">书架与海鸥</span></button>
+    <button class="hotspot" type="button" data-action="desk" style="left:19.5%;top:55%;width:22.5%;height:30%" aria-label="书桌抽屉"><span class="tag">书桌抽屉</span></button>
+    <button class="hotspot" type="button" data-action="safe" style="left:45%;top:54%;width:15%;height:30%" aria-label="保险柜"><span class="tag">保险柜</span></button>
+    <button class="hotspot" type="button" data-action="stove" style="left:61%;top:48%;width:14.5%;height:36%" aria-label="铁炉"><span class="tag">铁炉与水壶</span></button>
+    <button class="hotspot" type="button" data-action="door" style="left:76.5%;top:11%;width:20%;height:75%" aria-label="防风门"><span class="tag">防风门 · 潮汐机关</span></button>
+    <button class="hotspot" type="button" data-action="plank" style="left:6%;top:76%;width:24%;height:17%" aria-label="雨靴与松动木板"><span class="tag">雨靴与松动木板</span></button>
+    <div class="toast" id="toast" role="status"></div>
+  </main>
+
+  <div class="bottom">
+    <div class="objective"><b>目标</b>　<span id="objective">暴风雨封住了防风门。先在小屋里四处看看，找找能用的东西。</span></div>
+    <div class="inventory" aria-label="物品栏">
+      <span class="cap">物品栏</span>
+      <div class="slot" id="slot-key"><span class="ico">·</span><span>锈铁钥匙</span></div>
+      <div class="slot" id="slot-gear"><span class="ico">·</span><span>黄铜齿轮</span></div>
+      <div class="slot" id="slot-crank"><span class="ico">·</span><span>潮汐摇柄</span></div>
+      <div class="slot" id="slot-glass"><span class="ico">·</span><span>海玻璃 ×0</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="card" id="card" role="dialog" aria-modal="true"></div>
+</div>
+
+<script>
+"use strict";
+/* ============ 雾港灯塔 · 守夜人的最后一班 ============
+   三把锁：①锈铁钥匙开抽屉 ②信号旗圆点密码开保险柜
+   ③齿轮+摇柄+潮汐符号转盘开防风门。线索藏在明处：墙上信号旗板。 */
+const $ = (s, r=document) => r.querySelector(s);
+const state = {
+  startedAt: Date.now(), explores: 0, hints: 0, sound: false, won: false,
+  hasKey:false, drawerOpen:false, hasGear:false, hasCrank:false,
+  safeOpen:false, gearIn:false, crankIn:false,
+  glass: new Set(), dials:[0,0,0], rings:[0,0,0],
+};
+const CODE = [5,2,8];
+const SYMBOLS = ["☀","⚓","★","☾","≋"];
+const RING_TARGET = [1,3,4]; // ⚓ ☾ ≋
+
+/* ---------- 音效（WebAudio 合成，默认关） ---------- */
+let actx = null;
+function tone(freq, dur=0.12, type="sine", gain=0.06){
+  if(!state.sound) return;
+  try{
+    actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + dur);
+  }catch(e){ /* 无音频环境时静默 */ }
+}
+const sfx = {
+  pick: ()=>{ tone(880,.1); setTimeout(()=>tone(1320,.14),70); },
+  unlock: ()=>{ tone(523,.12,"triangle"); setTimeout(()=>tone(784,.16,"triangle"),110); },
+  bad: ()=>tone(196,.2,"sawtooth",.04),
+  click: ()=>tone(660,.05,"square",.03),
+  win: ()=>[523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,.28,"triangle",.07),i*140)),
+};
+
+/* ---------- HUD / 物品栏 / 目标 ---------- */
+const fmt = ms => {
+  const s = Math.floor(ms/1000);
+  return String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0");
+};
+setInterval(()=>{ if(!state.won) $("#timer").textContent = fmt(Date.now()-state.startedAt); }, 500);
+
+function renderBag(){
+  const set = (id, full, ico, label) => {
+    const el = $(id);
+    el.classList.toggle("full", full);
+    el.innerHTML = `<span class="ico">${full?ico:"·"}</span><span>${label}</span>`;
+  };
+  set("#slot-key",   state.hasKey,   "🗝️", "锈铁钥匙");
+  set("#slot-gear",  state.hasGear,  "⚙️", "黄铜齿轮");
+  set("#slot-crank", state.hasCrank, "🕹️", "潮汐摇柄");
+  set("#slot-glass", state.glass.size>0, "🔷", `海玻璃 ×${state.glass.size}`);
+  $("#glass").textContent = [0,1,2].map(i => i < state.glass.size ? "◆" : "◇").join("");
+}
+function objective(){
+  const t = $("#objective");
+  if(state.won) t.textContent = "你推开防风门，迎着暴风雨走向灯塔——今晚的海，交给你了。";
+  else if(state.gearIn && state.crankIn) t.textContent = "机关已装好。把三个潮汐转盘对齐门上刻的符号顺序，再推门。";
+  else if(state.hasGear && state.hasCrank) t.textContent = "齿轮和摇柄都齐了，去防风门把它们装进潮汐机关。";
+  else if(state.hasGear) t.textContent = "还差一把潮汐摇柄。保险柜的密码……看看墙上那块信号旗板。";
+  else if(state.hasKey) t.textContent = "锈铁钥匙在手。书桌的抽屉锁着，试试它。";
+  else t.textContent = "暴风雨封住了防风门。先在小屋里四处看看，找找能用的东西。";
+}
+let toastTimer = null;
+function toast(msg){
+  const el = $("#toast");
+  el.textContent = msg; el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>el.classList.remove("show"), 3400);
+}
+
+/* ---------- 弹窗 ---------- */
+const overlay = $("#overlay"), card = $("#card");
+function openCard(html){ card.innerHTML = html; overlay.classList.add("open"); }
+function closeCard(){ overlay.classList.remove("open"); card.innerHTML = ""; }
+overlay.addEventListener("click", e => { if(e.target === overlay) closeCard(); });
+
+function collectGlass(where, msg){
+  if(state.glass.has(where)){ toast(msg); return; }
+  state.glass.add(where); sfx.pick(); renderBag();
+  toast(`🔷 找到一块海玻璃（${state.glass.size}/3）——被海浪磨圆的旧玻璃，守夜人的小收藏。`);
+}
+
+/* ---------- 场景调查 ---------- */
+const actions = {
+  porthole(){
+    if(!state.glass.has("porthole")){
+      collectGlass("porthole");
+    } else toast("窗外浪头一个接一个，远处货船的灯在雨里明明灭灭。今晚必须守住灯塔的光。");
+  },
+  shelf(){
+    if(!state.glass.has("shelf")) collectGlass("shelf");
+    else toast("航海日志、《潮汐表》、半瓶朗姆……海鸥在书架上睡得正香，别吵它。");
+  },
+  stove(){
+    if(!state.glass.has("stove")) collectGlass("stove");
+    else toast("铁炉烧得正旺，水壶咕嘟咕嘟。暴风雨夜里，这点暖意就是全部家当。");
+  },
+  plank(){
+    if(state.hasKey){ toast("松动的木板下只剩灰尘和一枚旧船钉。"); return; }
+    state.hasKey = true; sfx.pick(); renderBag(); objective();
+    toast("🗝️ 撬开松动的木板——底下藏着一把锈铁钥匙！大概是前任守夜人留的。");
+  },
+  desk(){
+    if(state.drawerOpen){ toast("抽屉里只剩一本受潮的守夜日志，最后一页写着：「旗语即钥匙。」"); return; }
+    if(!state.hasKey){ sfx.bad(); toast("抽屉锁着，锁孔锈迹斑斑。需要一把钥匙——屋里某处应该藏着。"); return; }
+    state.drawerOpen = true; state.hasGear = true; sfx.unlock(); renderBag(); objective();
+    toast("⚙️ 锈铁钥匙咔哒一声转开抽屉——里面躺着一枚黄铜齿轮，齿口还泛着油光。");
+  },
+  chart(){ showClue(); },
+  safe(){
+    if(state.safeOpen){ toast("保险柜敞着，里面只剩一股机油味和几张过期的潮汐表。"); return; }
+    showKeypad();
+  },
+  door(){ showDoor(); },
+};
+document.querySelectorAll(".hotspot").forEach(btn => {
+  btn.addEventListener("click", () => {
+    if(state.won) return;
+    state.explores++;
+    $("#explores").textContent = state.explores;
+    actions[btn.dataset.action]();
+  });
+});
+
+/* ---------- 线索：信号旗板 ---------- */
+function flagCloth(color, dots){
+  return `<figure class="flag"><div class="cloth" style="background:${color}">${
+    Array.from({length:dots}, ()=>'<span class="dot"></span>').join("")
+  }</div><div class="pole"></div></figure>`;
+}
+function showClue(){
+  sfx.click();
+  openCard(`
+    <button class="closeX" id="closeBtn" type="button" aria-label="关闭">✕</button>
+    <h2>信号旗板</h2>
+    <p>三面信号旗钉在航海图上，旗面缀着白色圆点。守夜人守则写在板角：<b style="color:var(--brass)">旗语即钥匙</b>。</p>
+    <div class="flags">
+      ${flagCloth("#c94f42",5)}${flagCloth("#2e6b8f",2)}${flagCloth("#3f8f66",8)}
+    </div>
+    <p class="fine">红 · 蓝 · 绿，从左到右——数一数每面旗上的圆点。</p>
+    <button class="bigbtn" id="closeBtn2" type="button">记下了</button>`);
+  $("#closeBtn").onclick = closeCard;
+  $("#closeBtn2").onclick = closeCard;
+}
+
+/* ---------- 保险柜密码盘 ---------- */
+function showKeypad(){
+  sfx.click();
+  openCard(`
+    <button class="closeX" id="closeBtn" type="button" aria-label="关闭">✕</button>
+    <h2>保险柜 · 三位密码盘</h2>
+    <p>黄铜密码盘沉甸甸的。拨动每一位，凑齐三位密码再转动柜门。</p>
+    <div class="dials">${[0,1,2].map(i => `
+      <div class="dial">
+        <button type="button" data-dial="${i}" data-dir="1" aria-label="第${i+1}位加一">▲</button>
+        <div class="win" id="dialWin${i}">${state.dials[i]}</div>
+        <button type="button" data-dial="${i}" data-dir="-1" aria-label="第${i+1}位减一">▼</button>
+        <small>第 ${i+1} 位</small>
+      </div>`).join("")}
+    </div>
+    <p class="fine">键盘 1 / 2 / 3 也能拨动对应位 · 密码就挂在墙上</p>
+    <button class="bigbtn" id="safeTry" type="button">转动柜门</button>`);
+  $("#closeBtn").onclick = closeCard;
+  card.querySelectorAll("[data-dial]").forEach(b => {
+    b.onclick = () => bumpDial(+b.dataset.dial, +b.dataset.dir);
+  });
+  $("#safeTry").onclick = trySafe;
+}
+function bumpDial(i, dir){
+  state.dials[i] = (state.dials[i] + dir + 10) % 10;
+  const win = $("#dialWin"+i);
+  if(win) win.textContent = state.dials[i];
+  sfx.click();
+}
+function trySafe(){
+  if(state.dials.join() === CODE.join()){
+    state.safeOpen = true; state.hasCrank = true;
+    sfx.unlock(); renderBag(); objective(); closeCard();
+    toast("🕹️ 密码正确！保险柜里躺着潮汐摇柄——防风门机关的另一半。");
+  } else {
+    sfx.bad();
+    card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake");
+    toast("柜门纹丝不动。密码不对——再数数信号旗上的圆点。");
+  }
+}
+
+/* ---------- 防风门 · 潮汐机关 ---------- */
+function showDoor(){
+  sfx.click();
+  const ready = state.gearIn && state.crankIn;
+  openCard(`
+    <button class="closeX" id="closeBtn" type="button" aria-label="关闭">✕</button>
+    <h2>防风门 · 潮汐机关</h2>
+    <p>门被潮汐机关锁死。门楣上刻着开启的符号顺序：</p>
+    <p class="target"><b>⚓</b> <b>☾</b> <b>≋</b></p>
+    <div>
+      <button class="ghostbtn" id="installGear" type="button" ${state.gearIn||!state.hasGear?"disabled":""}>
+        ${state.gearIn ? "⚙️ 齿轮已装入" : state.hasGear ? "装入黄铜齿轮" : "缺黄铜齿轮"}</button>
+      <button class="ghostbtn" id="installCrank" type="button" ${state.crankIn||!state.hasCrank?"disabled":""}>
+        ${state.crankIn ? "🕹️ 摇柄已装入" : state.hasCrank ? "装入潮汐摇柄" : "缺潮汐摇柄"}</button>
+    </div>
+    <div class="rings">${[0,1,2].map(i => `
+      <button class="ring" type="button" data-ring="${i}" ${ready?"":"disabled"}
+        aria-label="第${i+1}个潮汐转盘">${SYMBOLS[state.rings[i]]}</button>`).join("")}
+    </div>
+    <p class="fine">${ready ? "点击转盘切换符号，对齐 ⚓ ☾ ≋ 后推门" : "装齐齿轮与摇柄后，转盘才能转动"}</p>
+    <button class="bigbtn" id="openDoor" type="button" ${ready?"":"disabled"}>推开防风门</button>`);
+  $("#closeBtn").onclick = closeCard;
+  const ig = $("#installGear"), ic = $("#installCrank");
+  if(ig) ig.onclick = () => { state.gearIn = true; sfx.unlock(); objective(); showDoor(); toast("⚙️ 齿轮咬合到位，机关发出沉闷的咔哒声。"); };
+  if(ic) ic.onclick = () => { state.crankIn = true; sfx.unlock(); objective(); showDoor(); toast("🕹️ 摇柄插入轴心，转盘可以转动了。"); };
+  card.querySelectorAll("[data-ring]").forEach(b => {
+    b.onclick = () => {
+      const i = +b.dataset.ring;
+      state.rings[i] = (state.rings[i] + 1) % SYMBOLS.length;
+      b.textContent = SYMBOLS[state.rings[i]];
+      sfx.click();
+    };
+  });
+  $("#openDoor").onclick = tryDoor;
+}
+function tryDoor(){
+  if(state.rings.join() === RING_TARGET.join()){
+    state.won = true; sfx.win(); objective(); showVictory();
+  } else {
+    sfx.bad();
+    card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake");
+    toast("机关卡住了——符号顺序不对，照门楣上刻的 ⚓ ☾ ≋ 对齐。");
+  }
+}
+function showVictory(){
+  const secs = Date.now() - state.startedAt;
+  const stars = 1 + (state.glass.size === 3 ? 1 : 0) + (state.hints === 0 ? 1 : 0);
+  openCard(`
+    <h2>🌊 守夜人的最后一班</h2>
+    <div class="stars">${[0,1,2].map(i => i < stars ? "★" : '<span class="off">★</span>').join("")}</div>
+    <p>潮汐机关轰然转动，防风门迎着雨幕缓缓打开。<br>
+    你披上油布雨衣，提着提灯走进暴风雨——<br>灯塔的光，今晚由你守住。</p>
+    <div class="winstats">
+      <div><b>${fmt(secs)}</b><span>守夜用时</span></div>
+      <div><b>${state.explores}</b><span>探索次数</span></div>
+      <div><b>${state.glass.size}/3</b><span>海玻璃</span></div>
+    </div>
+    <p class="fine">${state.glass.size === 3 ? "三块海玻璃集齐了——老守夜人说，这是好运的兆头。" : "小屋里还藏着没找到的海玻璃（舷窗、书架、铁炉边）。"}</p>
+    <button class="bigbtn" id="againBtn" type="button">再守一夜</button>`);
+  $("#againBtn").onclick = () => location.reload();
+}
+
+/* ---------- 提示 / 音效 / 键盘 ---------- */
+function hint(){
+  state.hints++;
+  let msg;
+  if(!state.hasKey) msg = "提示：雨靴旁的地板有块松动的木板，撬开看看。";
+  else if(!state.drawerOpen) msg = "提示：用锈铁钥匙开书桌抽屉。";
+  else if(!state.safeOpen) msg = "提示：信号旗板上红、蓝、绿三面旗的圆点数，就是保险柜密码。";
+  else if(!(state.gearIn && state.crankIn)) msg = "提示：到防风门，把齿轮和摇柄都装进潮汐机关。";
+  else msg = "提示：三个转盘依次对齐 ⚓、☾、≋，然后推门。";
+  toast("💡 " + msg);
+}
+$("#hintBtn").onclick = hint;
+$("#soundBtn").onclick = e => {
+  state.sound = !state.sound;
+  e.currentTarget.textContent = state.sound ? "🔊 音效" : "🔇 音效";
+  if(state.sound) sfx.pick();
+};
+document.addEventListener("keydown", e => {
+  if(e.key === "Escape"){ closeCard(); return; }
+  if(e.key.toLowerCase() === "h"){ hint(); return; }
+  if(overlay.classList.contains("open") && $("#safeTry") && ["1","2","3"].includes(e.key)){
+    bumpDial(+e.key - 1, 1);
+  }
+});
+
+renderBag(); objective();
+setTimeout(()=>toast("🌧️ 暴风雨封住了防风门。点击场景里的物件开始调查（Tab/Enter 也可）。"), 500);
+</script>
+</body>
+</html>
